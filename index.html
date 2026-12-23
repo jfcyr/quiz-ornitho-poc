@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quiz audio eBird V5.6.0</title>
+<title>Quiz audio V5.6.1</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#234d39">
 <style>
@@ -15,11 +15,11 @@
   button.primary{background:#1f6f43;color:white;border-color:#1f6f43}
   button:disabled{opacity:.45;cursor:default}
   input[type=text],input[type=number]{font:inherit;padding:9px 11px;border:1px solid #aeb7ac;border-radius:9px}
-  #guess{width:min(520px,92%);margin-top:12px}
+  .guessForm{margin-top:18px;padding:12px;background:#f0f7f1;border-radius:10px}.guessForm label{display:block;font-weight:700;margin-bottom:6px}.guessRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#guess{flex:1;min-width:120px;box-sizing:border-box;width:100%}#guessConfirm{margin:0}
   .controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
   .option{margin-left:10px;white-space:nowrap}
   .revealrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px}
-  #speciesOutput{font-size:1.3rem;font-weight:700;min-height:1.7em;flex:1;min-width:230px;padding:8px 10px;background:#f8faf7;border:1px solid #e0e5de;border-radius:9px}
+  #speciesOutput{font-size:1.3rem;font-weight:700;min-height:1.5em;flex:1;min-width:0;overflow-wrap:anywhere}
   #copyWindowsPath{font-size:.85rem;white-space:nowrap}
   #feedback{min-height:1.4em;margin-top:8px;font-weight:650}
   #meta{font-size:.9rem;color:#667066;margin-top:5px;min-height:1.3em}
@@ -36,8 +36,8 @@
 </head>
 <body>
 <div class="card">
-  <h1>🎧 Quiz audio eBird</h1>
-  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.0</div>
+  <h1>🎧 Quiz audio</h1>
+  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.1</div>
 
   <audio id="player" controls controlsList="nodownload" preload="none"></audio>
 
@@ -52,19 +52,19 @@
     <label class="option"><input id="devMode" type="checkbox"> Mode Dev</label>
   </div>
 
-  <input id="guess" type="text" placeholder="Mon identification… (Entrée pour valider)" autocomplete="off">
+  <form id="guessForm" class="guessForm"><label for="guess">Mon identification</label><div class="guessRow"><input id="guess" type="text" placeholder="Espèce ou code Atlas" autocomplete="off" enterkeyhint="done"><button id="guessConfirm" class="primary" type="submit" disabled>Confirmer</button></div></form>
 
   <div id="feedback"></div>
 
   <div class="revealrow">
     <span>Espèce :</span>
-    <div id="speciesOutput">—</div>
+    <div id="speciesOutput" aria-live="polite"></div>
     <button id="copyWindowsPath" type="button" hidden disabled>📋 Copier chemin Windows</button>
   </div>
   <div class="revealrow small">
     <label><input id="autoReveal" type="checkbox"> Révélation automatique</label>
     <label>Révéler après
-      <input id="revealDelay" type="number" min="0" step="0.5" value="0" style="width:65px">
+      <input id="revealDelay" type="text" inputmode="decimal" enterkeyhint="done" value="0" aria-label="Délai de révélation en secondes" style="width:65px">
       seconde(s)
     </label>
     <button id="revealBtn" type="button">Révéler</button>
@@ -97,7 +97,7 @@
     <label class="bankOption"><input id="useEbird" type="checkbox" checked> Utiliser les sons eBird</label>
     <p class="small muted">Import par URL suspendu : utiliser Export CSV ou le partage Android.</p>
     <div class="dataRow">
-      <strong>Export eBird</strong>
+      <strong>Importer un CSV eBird</strong>
       <input id="ebirdCsv" type="file" accept=".csv,text/csv" multiple>
       <span id="ebirdStatus" class="status">0 son chargé.</span>
       <button id="clearEbirdBtn">Effacer</button>
@@ -136,6 +136,9 @@ const playBtn = document.getElementById('playBtn');
 const replayBtn = document.getElementById('replayBtn');
 const nextBtn = document.getElementById('nextBtn');
 const guess = document.getElementById('guess');
+const guessConfirm=document.getElementById('guessConfirm');
+const revealDelay=document.getElementById('revealDelay');
+let playbackStarted=false;
 const feedback = document.getElementById('feedback');
 const speciesOutput = document.getElementById('speciesOutput');
 
@@ -245,10 +248,10 @@ function updateStats(extra=''){
 }
 function hideIdentity(){
   revealed=false; answered=false;
-  speciesOutput.textContent='—';
+  speciesOutput.textContent='';
   document.getElementById('meta').textContent=''; document.getElementById('credit').replaceChildren();
   feedback.textContent='';
-  guess.value=''; guess.disabled=false;
+  guess.value=''; guess.disabled=false; guessConfirm.disabled=false;
   updateCopyPath();
   syncDevPanel();
 }
@@ -271,20 +274,26 @@ function revealIdentity(){
   updateCopyPath();
   syncDevPanel();
 }
+function readRevealDelay(){
+  const raw=revealDelay.value.trim().replace(',','.');
+  if(!raw || !/^\d+(?:\.\d+)?$/.test(raw)) return null;
+  const n=Number(raw); return Number.isFinite(n)&&n>=0?n:null;
+}
 function scheduleReveal(){
   clearTimeout(revealTimer);
-  if(!document.getElementById("autoReveal").checked) return;
-  const seconds=parseFloat(document.getElementById('revealDelay').value);
+  if(!current || revealed || !playbackStarted || !document.getElementById("autoReveal").checked) return;
+  const seconds=readRevealDelay();
+  if(seconds===null) return;
   if(Number.isFinite(seconds) && seconds>0){
     revealTimer=setTimeout(revealIdentity,seconds*1000);
   }else revealIdentity();
 }
 function playAt(index){
-  clearTimers();
+  clearTimers(); playbackStarted=false;
   if(index<0 || index>=sequence.length){
     current=null; updateCopyPath(); player.pause(); player.removeAttribute('src'); player.load();
-    playBtn.disabled=false; replayBtn.disabled=true; nextBtn.disabled=true; guess.disabled=true;
-    speciesOutput.textContent='—';
+    playBtn.disabled=false; replayBtn.disabled=true; nextBtn.disabled=true; guess.disabled=true; guessConfirm.disabled=true;
+    speciesOutput.textContent='';
     document.getElementById('meta').textContent='';document.getElementById('credit').replaceChildren();
     feedback.textContent='✓ Fin de la séquence.';
     updateStats('terminé');
@@ -295,7 +304,7 @@ function playAt(index){
   playBtn.disabled=true; replayBtn.disabled=false; nextBtn.disabled=false;
   player.src=current.audio; player.load();
   heard++; updateStats();
-  player.play().then(scheduleReveal).catch(()=>{
+  player.play().catch(()=>{
     feedback.textContent=current.local
       ? '⚠ Impossible de lire ce fichier local.'
       : '⚠ Impossible de lire cet enregistrement.';
@@ -323,7 +332,7 @@ function submitGuess(){
   }else{
     missed++; feedback.textContent='✗ Raté';
   }
-  revealIdentity(); guess.disabled=true; updateStats();
+  revealIdentity(); guess.disabled=true; guessConfirm.disabled=true; updateStats();
 }
 
 playBtn.onclick=startSequence;
@@ -334,13 +343,18 @@ nextBtn.onclick=nextSound;
 document.getElementById('revealBtn').onclick=()=>{
   clearTimeout(revealTimer); revealTimer=null; revealIdentity();
 };
-guess.addEventListener('keydown',e=>{ if(e.key==='Enter') submitGuess(); });
+document.getElementById('guessForm').addEventListener('submit',e=>{e.preventDefault();submitGuess();});
+guess.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submitGuess();}});
+player.addEventListener('playing',()=>{if(current&&!playbackStarted){playbackStarted=true;scheduleReveal();}});
+revealDelay.addEventListener('input',()=>{clearTimeout(revealTimer);revealTimer=null;});
+revealDelay.addEventListener('change',scheduleReveal);
+revealDelay.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();revealDelay.blur();}});
 
 player.addEventListener('ended',()=>{
   if(!current) return;
   clearTimeout(revealTimer);
   revealTimer=null;
-  const seconds=parseFloat(document.getElementById('revealDelay').value);
+  const seconds=readRevealDelay();
   if(document.getElementById('autoReveal').checked && Number.isFinite(seconds) && seconds>0) revealIdentity();
   if(document.getElementById('continuous').checked){
     nextTimer=setTimeout(nextSound,1000);
@@ -420,10 +434,11 @@ document.getElementById('copyWindowsPath').onclick=async()=>{
   btn.textContent='✓ Chemin copié';setTimeout(()=>btn.textContent='📋 Copier chemin Windows',1400);
 };
 
+let atlasManualRevision=0;
 async function importAtlas(file){
   const text=await file.text(), lines=text.replace(/\r/g,'').split('\n').filter(x=>x.trim());
   if(lines.length<2) throw new Error('CSV Atlas vide ou invalide.');
-  const h=csvLine(lines[0]).map(x=>x.trim().toLowerCase());
+  const h=csvLine(lines[0].replace(/^\uFEFF/, '')).map(x=>x.trim().toLowerCase());
   const ci=h.indexOf('code'), si=h.findIndex(x=>x==='espece'||x==='espèce'||x==='species');
   if(ci<0||si<0) throw new Error('Colonnes « code » et « espece » requises.');
   const next={};
@@ -431,6 +446,7 @@ async function importAtlas(file){
     const a=csvLine(line), code=(a[ci]||'').trim().toUpperCase(), species=(a[si]||'').trim();
     if(code&&species) next[code]=species;
   }
+  if(!Object.keys(next).length) throw new Error('Aucun code Atlas valide.');
   atlasCodes=next; saveReferenceData(); updateStatuses();
 }
 
@@ -583,7 +599,8 @@ function loadSavedData(){
 
 document.getElementById('atlasCsv').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f)return;
-  try{await importAtlas(f);}catch(err){document.getElementById('atlasStatus').textContent=err.message;}
+  atlasManualRevision++;
+  try{await importAtlas(f);localStorage.setItem('quizV5_atlas_manual','1');}catch(err){document.getElementById('atlasStatus').textContent=err.message;}
   e.target.value='';
 });
 document.getElementById('ebirdCsv').addEventListener('change',async e=>{
@@ -602,6 +619,17 @@ document.getElementById('clearEbirdBtn').onclick=()=>{
 
 
 loadSavedData();
+(async()=>{
+  if(location.protocol==='file:')return;
+  try{
+    if(localStorage.getItem('quizV5_atlas_manual')==='1')return;
+    const revision=atlasManualRevision;
+    const response=await fetch('./atlas_codes.csv',{cache:'no-cache'});
+    if(!response.ok)return;
+    const blob=await response.blob();
+    if(revision===atlasManualRevision)await importAtlas(blob);
+  }catch(e){console.warn('Atlas intégré indisponible',e);}
+})();
 (async()=>{
  const status=document.getElementById('pwaStatus');
  if(location.protocol==='file:'||!('serviceWorker' in navigator)){status.textContent='Partage Android indisponible dans ce contexte.';return;}
