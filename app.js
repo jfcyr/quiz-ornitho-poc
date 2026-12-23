@@ -1,1 +1,1 @@
-// V5.6.1 : logique intégrée dans index.html. Ancien POC remplacé.
+// V5.6.2 : logique intégrée dans index.html. Ancien POC remplacé.

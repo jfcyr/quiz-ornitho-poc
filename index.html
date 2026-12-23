@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quiz audio V5.6.1</title>
+<title>Quiz audio V5.6.2</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#234d39">
 <style>
@@ -32,24 +32,24 @@
   .bankOption input{margin:0}
   .atlasSeparator{border:0;border-top:1px solid #e9ede7;margin:17px 0 13px}
   @media(max-width:680px){.dataRow{grid-template-columns:1fr}.option{margin-left:0}}
+  .settings{display:grid;gap:12px;margin-top:14px}.settings label{display:block}.settings label[hidden]{display:none}.settings button{justify-self:start}summary{cursor:pointer}#delayLabel.inactive{opacity:.5}.audioRow{display:flex;align-items:center;gap:8px;margin:12px 0}.audioRow input{flex:1;min-width:0}#audioTime{white-space:nowrap}#playBtn:disabled{display:none}#updateNotice button{width:100%;margin:8px 0}#revealBtn{margin:8px 0}hr{margin:16px 0}
+  @media(max-width:680px){body{margin:8px auto;padding:0 8px}.card{padding:14px}.guessForm{margin-top:10px}.controls button{padding:9px 10px}.stats{font-size:.8rem}#meta:empty,#credit:empty{display:none}}
 </style>
 </head>
 <body>
 <div class="card">
   <h1>🎧 Quiz audio</h1>
-  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.1</div>
+  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.2</div>
 
-  <audio id="player" controls controlsList="nodownload" preload="none"></audio>
+  <div id="updateNotice" hidden><button id="updateBtn">Nouvelle version disponible — Actualiser</button></div>
+  <div class="audioRow"><button id="pauseBtn" disabled aria-label="Pause ou reprise">⏸</button><input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="Position de lecture"><span id="audioTime" class="small muted">0:00 / 0:00</span></div>
+  <audio id="player" preload="none" hidden></audio>
 
   <div class="controls">
-    <button class="primary" id="playBtn">▶ Jouer</button>
+    <button id="playBtn">▶ Démarrer</button>
     <button id="replayBtn" disabled>↻ Rejouer</button>
     <button id="nextBtn" disabled>⏭ Suivant</button>
-    <button id="restartBtn">↺ Recommencer</button>
-    <label class="option"><input id="shuffle" type="checkbox"> Aléatoire</label>
-    <label class="option"><input id="uniqueSpecies" type="checkbox"> Linéaire</label>
-    <label class="option"><input id="continuous" type="checkbox"> En continu</label>
-    <label class="option"><input id="devMode" type="checkbox"> Mode Dev</label>
+
   </div>
 
   <form id="guessForm" class="guessForm"><label for="guess">Mon identification</label><div class="guessRow"><input id="guess" type="text" placeholder="Espèce ou code Atlas" autocomplete="off" enterkeyhint="done"><button id="guessConfirm" class="primary" type="submit" disabled>Confirmer</button></div></form>
@@ -61,15 +61,7 @@
     <div id="speciesOutput" aria-live="polite"></div>
     <button id="copyWindowsPath" type="button" hidden disabled>📋 Copier chemin Windows</button>
   </div>
-  <div class="revealrow small">
-    <label><input id="autoReveal" type="checkbox"> Révélation automatique</label>
-    <label>Révéler après
-      <input id="revealDelay" type="text" inputmode="decimal" enterkeyhint="done" value="0" aria-label="Délai de révélation en secondes" style="width:65px">
-      seconde(s)
-    </label>
-    <button id="revealBtn" type="button">Révéler</button>
-    <span class="muted">Délai en secondes (0 = immédiat si activé)</span>
-  </div>
+  <button id="revealBtn" type="button">Révéler</button>
   <div id="meta"></div><div id="credit" class="small"></div>
   <section id="devPanel" style="display:none;margin-top:18px;padding:16px;border:1px solid #dfe4dd;border-radius:12px;background:#f8faf7">
     <strong>Annotations du son courant</strong>
@@ -90,8 +82,21 @@
   <div class="stats" id="stats"></div>
 
   <hr>
-  <details open>
-    <summary><strong>Données / fichiers</strong></summary>
+  <details id="readingOptions">
+    <summary><strong>Options de lecture</strong></summary>
+    <div class="settings">
+      <label><input id="shuffle" type="checkbox" checked> Aléatoire</label>
+      <label><input id="uniqueSpecies" type="checkbox" checked> Équilibrer les espèces <span class="muted small">— Chaque espèce avant répétition, tant que des sons restent disponibles.</span></label>
+      <label><input id="continuous" type="checkbox"> En continu</label>
+      <label><input id="autoReveal" type="checkbox"> Révélation automatique</label>
+      <label id="delayLabel">Révéler après <input id="revealDelay" type="text" inputmode="decimal" enterkeyhint="done" value="0" disabled aria-label="Délai de révélation en secondes" style="width:65px"> seconde(s) <span class="muted small">(0 = immédiat)</span></label>
+      <label id="devOption"><input id="devMode" type="checkbox"> Mode Dev</label>
+      <button id="restartBtn">↺ Recommencer</button>
+    </div>
+  </details>
+  <hr>
+  <details id="dataOptions">
+    <summary><strong>Données et banques de sons</strong></summary>
     <div id="pwaStatus" class="status" role="status"></div><div id="storageStatus" class="status" role="status"></div><p class="muted small">Les banques eBird et locales sont additives : charger d'autres CSV ajoute leurs sons; les doublons sont ignorés.</p>
 
     <label class="bankOption"><input id="useEbird" type="checkbox" checked> Utiliser les sons eBird</label>
@@ -139,6 +144,20 @@ const guess = document.getElementById('guess');
 const guessConfirm=document.getElementById('guessConfirm');
 const revealDelay=document.getElementById('revealDelay');
 let playbackStarted=false;
+const mobileDevice=navigator.userAgentData?.mobile===true || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+document.getElementById('devOption').hidden=mobileDevice;
+const pauseBtn=document.getElementById('pauseBtn'), seek=document.getElementById('seek'), audioTime=document.getElementById('audioTime');
+function formatTime(t){t=Number.isFinite(t)?Math.floor(t):0;return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+function syncAudio(){const valid=Number.isFinite(player.duration)&&player.duration>0;pauseBtn.disabled=!current;pauseBtn.textContent=player.paused?'▶':'⏸';seek.disabled=!current||!valid;seek.value=valid?Math.round(1000*player.currentTime/player.duration):0;audioTime.textContent=formatTime(player.currentTime)+' / '+formatTime(player.duration);}
+for(const event of ['timeupdate','durationchange','play','pause','ended','emptied'])player.addEventListener(event,syncAudio);
+pauseBtn.onclick=()=>{if(current){if(player.paused)player.play().catch(()=>{});else player.pause();}};
+seek.oninput=()=>{if(Number.isFinite(player.duration))player.currentTime=Number(seek.value)*player.duration/1000;};
+const prefIds=['shuffle','uniqueSpecies','continuous','autoReveal','revealDelay'];
+try{const prefs=JSON.parse(localStorage.getItem('quizV562_options')||'{}');for(const id of prefIds){const el=document.getElementById(id);if(id==='revealDelay'){if(typeof prefs[id]==='string')el.value=prefs[id];}else if(typeof prefs[id]==='boolean')el.checked=prefs[id];}}catch(e){}
+function syncDelay(){revealDelay.disabled=!document.getElementById('autoReveal').checked;document.getElementById('delayLabel').classList.toggle('inactive',revealDelay.disabled);}
+syncDelay();
+for(const id of prefIds)document.getElementById(id).addEventListener('change',()=>{syncDelay();try{localStorage.setItem('quizV562_options',JSON.stringify(Object.fromEntries(prefIds.map(k=>[k,k==='revealDelay'?revealDelay.value:document.getElementById(k).checked]))));}catch(e){}});
+
 const feedback = document.getElementById('feedback');
 const speciesOutput = document.getElementById('speciesOutput');
 
@@ -416,7 +435,7 @@ function windowsPath(path){
 }
 function updateCopyPath(){
   const btn=document.getElementById('copyWindowsPath');
-  const allowed=!!(current?.local && revealed);
+  const allowed=!!(!mobileDevice && current?.local && revealed);
   btn.hidden=!allowed;
   btn.disabled=!allowed;
   btn.title=allowed ? 'Copier le chemin Windows' : '';
@@ -543,7 +562,7 @@ function saveCurrentAnnotation(){
   document.getElementById('devStatus').textContent=`${annotations.size} fichier(s) annoté(s).`;
 }
 document.getElementById('devMode').onchange=e=>{
-  document.getElementById('devPanel').style.display=e.target.checked?'block':'none';
+  document.getElementById('devPanel').style.display=!mobileDevice && e.target.checked?'block':'none';
   syncDevPanel();
 };
 document.querySelectorAll('#devChecks input').forEach(el=>el.addEventListener('change',saveCurrentAnnotation));
@@ -634,7 +653,17 @@ loadSavedData();
  const status=document.getElementById('pwaStatus');
  if(location.protocol==='file:'||!('serviceWorker' in navigator)){status.textContent='Partage Android indisponible dans ce contexte.';return;}
  try{
-  await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;
+  const reg=await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;
+  const notice=document.getElementById('updateNotice');
+  const showUpdate=()=>{notice.hidden=false;};
+  if(reg.waiting && navigator.serviceWorker.controller)showUpdate();
+  reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)showUpdate();});});
+  let refreshing=false;
+  document.getElementById('updateBtn').onclick=()=>{refreshing=true;if(reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});else location.reload();};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing)location.reload();});
+  const checkUpdate=()=>reg.update().catch(()=>{});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
+  window.addEventListener('focus',checkUpdate);checkUpdate();
   status.textContent='Partage Android prêt.';
   const key=new URLSearchParams(location.search).get('shared');if(!key)return;
   if(!/^[a-f0-9-]{36}$/i.test(key))throw Error('Identifiant de partage invalide');
