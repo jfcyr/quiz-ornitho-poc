@@ -1,1 +1,622 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#234d39"><link rel="manifest" href="manifest.webmanifest"><title>Quiz ornitho POC</title><style>body{font:18px system-ui;max-width:600px;margin:24px auto;padding:16px}button,input{font:inherit;margin:8px 0;max-width:100%}button{padding:12px}audio{width:100%}#status{white-space:pre-wrap}</style><h1>Quiz ornitho — POC A2</h1><p id="sw">Initialisation…</p><p>Partage un CSV eBird vers cette application, ou sélectionne-le ici.</p><input id="file" type="file" accept=".csv,text/csv"><p id="status">Aucun CSV reçu.</p><button id="play" disabled>Son aléatoire</button> <button id="reveal" disabled>Révéler</button><audio id="audio" controls preload="none"></audio><p id="answer"></p><a id="asset" hidden target="_blank" rel="noopener">Enregistrement original</a><script src="app.js"></script></html>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz audio eBird V5.6.0</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#234d39">
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:800px;margin:40px auto;padding:0 18px;background:#f6f7f5;color:#182018}
+  .card{background:white;border:1px solid #dfe4dd;border-radius:16px;padding:24px;box-shadow:0 4px 18px #0000000d}
+  h1{font-size:1.5rem;margin:0 0 6px}.muted{color:#667066}.small{font-size:.9rem}
+  audio{width:100%;margin:20px 0 12px}
+  button{font:inherit;padding:9px 14px;border:1px solid #aeb7ac;border-radius:10px;background:#fff;cursor:pointer;margin:3px}
+  button.primary{background:#1f6f43;color:white;border-color:#1f6f43}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=text],input[type=number]{font:inherit;padding:9px 11px;border:1px solid #aeb7ac;border-radius:9px}
+  #guess{width:min(520px,92%);margin-top:12px}
+  .controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .option{margin-left:10px;white-space:nowrap}
+  .revealrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px}
+  #speciesOutput{font-size:1.3rem;font-weight:700;min-height:1.7em;flex:1;min-width:230px;padding:8px 10px;background:#f8faf7;border:1px solid #e0e5de;border-radius:9px}
+  #copyWindowsPath{font-size:.85rem;white-space:nowrap}
+  #feedback{min-height:1.4em;margin-top:8px;font-weight:650}
+  #meta{font-size:.9rem;color:#667066;margin-top:5px;min-height:1.3em}
+  .stats{margin-top:14px;font-size:.92rem;color:#667066}
+  hr{border:0;border-top:1px solid #e2e5e0;margin:24px 0}
+  .dataRow{display:grid;grid-template-columns:120px minmax(210px,1fr) auto auto;align-items:center;gap:8px;margin:11px 0}
+  .dataRow input[type=file]{min-width:0;max-width:100%}
+  .status{color:#667066;font-size:.9rem}
+  .bankOption{display:flex;align-items:center;gap:7px;margin:15px 0 2px;font-weight:650}
+  .bankOption input{margin:0}
+  .atlasSeparator{border:0;border-top:1px solid #e9ede7;margin:17px 0 13px}
+  @media(max-width:680px){.dataRow{grid-template-columns:1fr}.option{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🎧 Quiz audio eBird</h1>
+  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.0</div>
+
+  <audio id="player" controls controlsList="nodownload" preload="none"></audio>
+
+  <div class="controls">
+    <button class="primary" id="playBtn">▶ Jouer</button>
+    <button id="replayBtn" disabled>↻ Rejouer</button>
+    <button id="nextBtn" disabled>⏭ Suivant</button>
+    <button id="restartBtn">↺ Recommencer</button>
+    <label class="option"><input id="shuffle" type="checkbox"> Aléatoire</label>
+    <label class="option"><input id="uniqueSpecies" type="checkbox"> Linéaire</label>
+    <label class="option"><input id="continuous" type="checkbox"> En continu</label>
+    <label class="option"><input id="devMode" type="checkbox"> Mode Dev</label>
+  </div>
+
+  <input id="guess" type="text" placeholder="Mon identification… (Entrée pour valider)" autocomplete="off">
+
+  <div id="feedback"></div>
+
+  <div class="revealrow">
+    <span>Espèce :</span>
+    <div id="speciesOutput">—</div>
+    <button id="copyWindowsPath" type="button" hidden disabled>📋 Copier chemin Windows</button>
+  </div>
+  <div class="revealrow small">
+    <label><input id="autoReveal" type="checkbox"> Révélation automatique</label>
+    <label>Révéler après
+      <input id="revealDelay" type="number" min="0" step="0.5" value="0" style="width:65px">
+      seconde(s)
+    </label>
+    <button id="revealBtn" type="button">Révéler</button>
+    <span class="muted">Délai en secondes (0 = immédiat si activé)</span>
+  </div>
+  <div id="meta"></div><div id="credit" class="small"></div>
+  <section id="devPanel" style="display:none;margin-top:18px;padding:16px;border:1px solid #dfe4dd;border-radius:12px;background:#f8faf7">
+    <strong>Annotations du son courant</strong>
+    <div id="devPath" class="small muted" style="overflow-wrap:anywhere;margin:8px 0">Aucun son</div>
+    <div class="controls" id="devChecks">
+      <label><input type="checkbox" data-tag="discarter"> Discarter</label>
+      <label><input type="checkbox" data-tag="normaliser"> Normaliser</label>
+      <label><input type="checkbox" data-tag="couper"> Couper</label>
+      <label><input type="checkbox" data-tag="verifier"> Vérifier</label>
+    </div>
+    <textarea id="devNote" placeholder="Commentaire libre" rows="2" style="box-sizing:border-box;width:100%;margin-top:10px;padding:8px;font:inherit"></textarea>
+    <div class="controls" style="margin-top:10px">
+      <button id="exportNotes">💾 Sauver annotations (CSV)</button>
+      <label class="small">Réimporter : <input id="importNotes" type="file" accept=".csv,text/csv"></label>
+    </div>
+    <div id="devStatus" class="small muted" aria-live="polite"></div>
+  </section>
+  <div class="stats" id="stats"></div>
+
+  <hr>
+  <details open>
+    <summary><strong>Données / fichiers</strong></summary>
+    <div id="pwaStatus" class="status" role="status"></div><div id="storageStatus" class="status" role="status"></div><p class="muted small">Les banques eBird et locales sont additives : charger d'autres CSV ajoute leurs sons; les doublons sont ignorés.</p>
+
+    <label class="bankOption"><input id="useEbird" type="checkbox" checked> Utiliser les sons eBird</label>
+    <p class="small muted">Import par URL suspendu : utiliser Export CSV ou le partage Android.</p>
+    <div class="dataRow">
+      <strong>Export eBird</strong>
+      <input id="ebirdCsv" type="file" accept=".csv,text/csv" multiple>
+      <span id="ebirdStatus" class="status">0 son chargé.</span>
+      <button id="clearEbirdBtn">Effacer</button>
+    </div>
+    <p class="small muted">Les chemins de fichiers Windows fonctionnent seulement dans la version HTML ouverte localement, pas depuis GitHub Pages.</p><label class="bankOption"><input id="useLocal" type="checkbox" checked> Utiliser les sons locaux</label>
+    <div class="dataRow">
+      <strong>Sons locaux</strong>
+      <input id="localCsv" type="file" accept=".csv,text/csv" multiple>
+      <span id="localStatus" class="status">0 son chargé.</span>
+      <button id="clearLocalBtn">Effacer</button>
+    </div>
+    <hr class="atlasSeparator">
+    <div class="dataRow">
+      <strong>Codes Atlas</strong>
+      <input id="atlasCsv" type="file" accept=".csv,text/csv">
+      <span id="atlasStatus" class="status">Aucun code chargé.</span>
+      <span></span>
+    </div>
+
+  </details>
+</div>
+
+<script>
+let atlasCodes = {};
+let ebirdRecordings = [];
+let localRecordings = [];
+let sequence = [], pos = -1, current = null;
+let revealTimer = null, nextTimer = null, revealed = false, answered = false;
+let heard = 0, got = 0, missed = 0;
+const annotations = new Map();
+const TAGS = ["discarter","normaliser","couper","verifier"];
+
+const player = document.getElementById('player');
+player.addEventListener('contextmenu',e=>{if(!revealed)e.preventDefault();});
+const playBtn = document.getElementById('playBtn');
+const replayBtn = document.getElementById('replayBtn');
+const nextBtn = document.getElementById('nextBtn');
+const guess = document.getElementById('guess');
+const feedback = document.getElementById('feedback');
+const speciesOutput = document.getElementById('speciesOutput');
+
+function norm(x){
+  return (x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+function lev(a,b){
+  const m=a.length,n=b.length,d=Array.from({length:m+1},()=>Array(n+1).fill(0));
+  for(let i=0;i<=m;i++) d[i][0]=i;
+  for(let j=0;j<=n;j++) d[0][j]=j;
+  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+function compact(x){
+  return norm(x).replace(/\b(a|au|aux|de|du|des|d|la|le|les|l)\b/g,' ')
+    .replace(/\s+/g,' ').trim();
+}
+function isCorrect(g,r){
+  const a=norm(g), b=norm(r.common), c=norm(r.scientific);
+  if(!a) return false;
+  // Accepte tous les codes Atlas détectés dans le nom du fichier.
+  const code=(g||'').trim().toUpperCase();
+  if(/^[A-Z]{4}$/.test(code)){
+    if(r.codes?.includes(code) || (r.code && code===r.code.toUpperCase())) return true;
+    if(atlasCodes[code] && norm(atlasCodes[code])===b) return true;
+  }
+  if(r.codes?.some(k=>norm(atlasCodes[k])===a)) return true;
+  if(a===b || a===c) return true;
+  const ac=compact(a), bc=compact(b), cc=compact(c);
+  if(ac===bc || ac===cc) return true;
+  if(ac.length>=7 && bc.includes(ac) && ac.split(' ').length>=2) return true;
+  const ds=[bc,cc].filter(Boolean).map(x=>lev(ac,x));
+  if(!ds.length) return false;
+  const dist=Math.min(...ds), target=bc.length || cc.length;
+  return target>=8 && dist<=Math.max(2,Math.floor(target*.15));
+}
+
+function activeRecordings(){
+  const out=[];
+  if(document.getElementById('useLocal').checked) out.push(...localRecordings);
+  if(document.getElementById('useEbird').checked) out.push(...ebirdRecordings);
+  return out;
+}
+function shuffleArray(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function speciesKey(r){
+  // Les sons locaux et eBird d'une même espèce appartiennent au même groupe.
+  // Les codes multiples sont traités comme une identité distincte pour éviter
+  // de décider arbitrairement laquelle des deux espèces est présente.
+  if(r.codes?.length>1) return 'multi:'+r.codes.slice().sort().join('/');
+  return norm(r.common || (r.code && atlasCodes[r.code]) || r.scientific || r.audio);
+}
+function arrangeRecordings(items){
+  const random=document.getElementById('shuffle').checked;
+  if(!document.getElementById('uniqueSpecies').checked){
+    const out=items.slice(); if(random) shuffleArray(out); return out;
+  }
+  const groups=new Map();
+  for(const r of items){
+    const key=speciesKey(r);
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  const keys=[...groups.keys()];
+  if(random){shuffleArray(keys); for(const g of groups.values()) shuffleArray(g);}
+  const out=[];
+  let remaining=true;
+  while(remaining){
+    remaining=false;
+    const round=keys.filter(k=>groups.get(k).length);
+    if(random) shuffleArray(round);
+    for(const k of round){out.push(groups.get(k).shift());remaining=true;}
+  }
+  return out;
+}
+function reorderRemaining(){
+  if(!sequence.length || pos>=sequence.length-1) return;
+  const rest=arrangeRecordings(sequence.slice(pos+1));
+  sequence.splice(pos+1,rest.length,...rest);
+  updateStats();
+}
+function buildSequence(){
+  sequence=arrangeRecordings(activeRecordings());
+  pos=-1;
+}
+function clearTimers(){
+  clearTimeout(revealTimer); clearTimeout(nextTimer);
+  revealTimer=null; nextTimer=null;
+}
+function updateStatuses(){
+  document.getElementById('localStatus').textContent=`${localRecordings.length} son(s) chargé(s).`;
+  document.getElementById('ebirdStatus').textContent=`${ebirdRecordings.length} son(s) chargé(s).`;
+  document.getElementById('atlasStatus').textContent=
+    Object.keys(atlasCodes).length ? `${Object.keys(atlasCodes).length} code(s).` : 'Aucun code chargé.';
+}
+function updateStats(extra=''){
+  const active=activeRecordings().length;
+  const progress=current ? `${Math.min(pos+1,sequence.length)} / ${sequence.length}` : `0 / ${active}`;
+  document.getElementById('stats').textContent=
+    `Séquence : ${progress} · Écoutés : ${heard} · Réussis : ${got} · Ratés : ${missed}${extra ? ' · '+extra : ''}`;
+}
+function hideIdentity(){
+  revealed=false; answered=false;
+  speciesOutput.textContent='—';
+  document.getElementById('meta').textContent=''; document.getElementById('credit').replaceChildren();
+  feedback.textContent='';
+  guess.value=''; guess.disabled=false;
+  updateCopyPath();
+  syncDevPanel();
+}
+function revealIdentity(){
+  if(!current || revealed) return;
+  revealed=true;
+  speciesOutput.textContent=(current.codes?.length>1 ? current.codes.map(k=>atlasCodes[k]).filter(Boolean).join(" / ") : current.common) || '—';
+  const parts=[
+    current.scientific,
+    current.date,
+    current.locality,
+    current.ml ? 'ML'+current.ml : (current.audio||'').split(/[\\/]/).pop().split(/[?#]/)[0]
+  ].filter(Boolean);
+  document.getElementById('meta').textContent=parts.join(' · ');
+  const credit=document.getElementById('credit'); credit.replaceChildren();
+  if(current.ml){
+    const link=document.createElement('a');link.href=current.asset;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Macaulay Library · ML'+current.ml;
+    credit.append(document.createTextNode((current.recordist?current.recordist+' · ':'')+(current.averageRating!=null?current.averageRating+' / 5 ('+current.ratingCount+' votes) · ':'')),link);
+  }
+  updateCopyPath();
+  syncDevPanel();
+}
+function scheduleReveal(){
+  clearTimeout(revealTimer);
+  if(!document.getElementById("autoReveal").checked) return;
+  const seconds=parseFloat(document.getElementById('revealDelay').value);
+  if(Number.isFinite(seconds) && seconds>0){
+    revealTimer=setTimeout(revealIdentity,seconds*1000);
+  }else revealIdentity();
+}
+function playAt(index){
+  clearTimers();
+  if(index<0 || index>=sequence.length){
+    current=null; updateCopyPath(); player.pause(); player.removeAttribute('src'); player.load();
+    playBtn.disabled=false; replayBtn.disabled=true; nextBtn.disabled=true; guess.disabled=true;
+    speciesOutput.textContent='—';
+    document.getElementById('meta').textContent='';document.getElementById('credit').replaceChildren();
+    feedback.textContent='✓ Fin de la séquence.';
+    updateStats('terminé');
+    return;
+  }
+  pos=index; current=sequence[pos];
+  hideIdentity();
+  playBtn.disabled=true; replayBtn.disabled=false; nextBtn.disabled=false;
+  player.src=current.audio; player.load();
+  heard++; updateStats();
+  player.play().then(scheduleReveal).catch(()=>{
+    feedback.textContent=current.local
+      ? '⚠ Impossible de lire ce fichier local.'
+      : '⚠ Impossible de lire cet enregistrement.';
+  });
+}
+function startSequence(){
+  const active=activeRecordings();
+  if(!active.length){
+    feedback.textContent='⚠ Charge et active au moins une banque de sons.';
+    return;
+  }
+  buildSequence();
+  playAt(0);
+}
+function nextSound(){
+  if(!sequence.length){ startSequence(); return; }
+  playAt(pos+1); // playAt handles end; no looping
+}
+function submitGuess(){
+  if(!current || answered || !guess.value.trim()) return;
+  answered=true;
+  clearTimeout(revealTimer);
+  if(isCorrect(guess.value,current)){
+    got++; feedback.textContent='✓ Bonne réponse';
+  }else{
+    missed++; feedback.textContent='✗ Raté';
+  }
+  revealIdentity(); guess.disabled=true; updateStats();
+}
+
+playBtn.onclick=startSequence;
+document.getElementById("restartBtn").onclick=()=>{clearTimers();startSequence();};
+document.getElementById("autoReveal").onchange=()=>{if(current){if(document.getElementById("autoReveal").checked)scheduleReveal();else clearTimeout(revealTimer);}};
+replayBtn.onclick=()=>{ if(current){ player.currentTime=0; player.play().catch(()=>{}); } };
+nextBtn.onclick=nextSound;
+document.getElementById('revealBtn').onclick=()=>{
+  clearTimeout(revealTimer); revealTimer=null; revealIdentity();
+};
+guess.addEventListener('keydown',e=>{ if(e.key==='Enter') submitGuess(); });
+
+player.addEventListener('ended',()=>{
+  if(!current) return;
+  clearTimeout(revealTimer);
+  revealTimer=null;
+  const seconds=parseFloat(document.getElementById('revealDelay').value);
+  if(document.getElementById('autoReveal').checked && Number.isFinite(seconds) && seconds>0) revealIdentity();
+  if(document.getElementById('continuous').checked){
+    nextTimer=setTimeout(nextSound,1000);
+  }
+});
+
+document.getElementById('shuffle').addEventListener('change',reorderRemaining);
+document.getElementById('uniqueSpecies').addEventListener('change',reorderRemaining);
+
+document.getElementById('useLocal').addEventListener('change',()=>{ if(!current) updateStats(); });
+document.getElementById('useEbird').addEventListener('change',()=>{ if(!current) updateStats(); });
+
+function csvLine(line){
+  const out=[]; let cur='', q=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){ if(q && line[i+1]==='"'){cur+='"';i++;} else q=!q; }
+    else if(c===','&&!q){out.push(cur);cur='';} else cur+=c;
+  }
+  out.push(cur); return out;
+}
+function inferFromPath(path){
+  const seg=path.replace(/\\/g,'/').split('/');
+  let date='', locality='';
+  for(const part of seg){
+    // Dossiers locaux : « 24-06-21 Site » ou « 2024-06-21 Site ».
+    const m=part.match(/^(?:20)?(\d{2})-(\d{2})-(\d{2})(?:\s+(.+))?$/);
+    if(m){date=`20${m[1]}-${m[2]}-${m[3]}`;locality=(m[4]||'').trim();}
+  }
+  // La date du fichier prime si elle est présente.
+  const name=seg[seg.length-1]||'';
+  const m=name.match(/^(\d{2})(\d{2})(\d{2})_/);
+  if(m) date=`20${m[1]}-${m[2]}-${m[3]}`;
+  return {date,locality};
+}
+
+function codesFromPath(path){
+  const name=(path.split(/[\\/]/).pop()||'').replace(/\.[^.]+$/,'');
+  const parts=name.split(/[_\- ]+/);
+  const codes=[];
+  for(const part of parts){
+    const code=part.toUpperCase();
+    if(/^[A-Z]{4}$/.test(code) && atlasCodes[code] && !codes.includes(code)) codes.push(code);
+  }
+  return codes;
+}
+function codeFromPath(path){return codesFromPath(path)[0]||'';}
+function windowsPath(path){
+  if(!path) return '';
+  const raw=path.replace(/\\/g,'/');
+  if(/^[A-Za-z]:\//.test(raw)) return raw.replace(/\//g,'\\');
+  if(!location.href.startsWith('file:')) return raw.replace(/\//g,'\\');
+  try{
+    const url=new URL(raw,location.href);
+    let pathname=decodeURIComponent(url.pathname);
+    if(/^\/[A-Za-z]:\//.test(pathname)) pathname=pathname.slice(1);
+    return pathname.replace(/\//g,'\\');
+  }catch(e){return raw.replace(/\//g,'\\');}
+}
+function updateCopyPath(){
+  const btn=document.getElementById('copyWindowsPath');
+  const allowed=!!(current?.local && revealed);
+  btn.hidden=!allowed;
+  btn.disabled=!allowed;
+  btn.title=allowed ? 'Copier le chemin Windows' : '';
+}
+document.getElementById('copyWindowsPath').onclick=async()=>{
+  if(!current?.local || !revealed)return;
+  const path=windowsPath(current.audio);
+  try{await navigator.clipboard.writeText(path);}
+  catch(e){
+    const el=document.createElement('textarea');el.value=path;document.body.appendChild(el);el.select();
+    const ok=document.execCommand('copy');el.remove();
+    if(!ok){window.prompt('Copie ce chemin :',path);return;}
+  }
+  const btn=document.getElementById('copyWindowsPath');
+  btn.textContent='✓ Chemin copié';setTimeout(()=>btn.textContent='📋 Copier chemin Windows',1400);
+};
+
+async function importAtlas(file){
+  const text=await file.text(), lines=text.replace(/\r/g,'').split('\n').filter(x=>x.trim());
+  if(lines.length<2) throw new Error('CSV Atlas vide ou invalide.');
+  const h=csvLine(lines[0]).map(x=>x.trim().toLowerCase());
+  const ci=h.indexOf('code'), si=h.findIndex(x=>x==='espece'||x==='espèce'||x==='species');
+  if(ci<0||si<0) throw new Error('Colonnes « code » et « espece » requises.');
+  const next={};
+  for(const line of lines.slice(1)){
+    const a=csvLine(line), code=(a[ci]||'').trim().toUpperCase(), species=(a[si]||'').trim();
+    if(code&&species) next[code]=species;
+  }
+  atlasCodes=next; saveReferenceData(); updateStatuses();
+}
+
+function parseCsv(s){
+  let rows=[],row=[],v='',q=false;s=s.replace(/^\uFEFF/,'');
+  for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++;}else q=!q;}else if(!q&&c===','){row.push(v);v='';}else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;row.push(v);rows.push(row);row=[];v='';}else v+=c;}
+  if(q)throw Error('CSV : guillemets non fermés');if(v||row.length){row.push(v);rows.push(row);}return rows;
+}
+async function importEbirdFiles(files){
+  const seen=new Map(ebirdRecordings.map(r=>[r.ml,r]));
+  let added=0,duplicates=0,bad=0;
+  for(const f of files){
+    let rows;try{rows=parseCsv(await f.text());}catch(e){bad++;continue;}
+    const h=(rows.shift()||[]).map(x=>x.trim());
+    if(!h.includes('ML Catalog Number')||!h.includes('Common Name')){bad++;continue;}
+    for(const a of rows){
+      const get=k=>(a[h.indexOf(k)]||'').trim();
+      const ml=get('ML Catalog Number'),common=get('Common Name'),format=get('Format');
+      if(!/^\d+$/.test(ml)||!common||(format&&format.toLowerCase()!=='audio'))continue;
+      const recordist=[get('Recordist'),get('Recordist 2')].filter(Boolean).join(' / ');
+      const count=get('Number of Ratings'),rating=get('Average Community Rating');
+      const ratingCount=count&&Number.isInteger(Number(count))&&Number(count)>=0?Number(count):null;
+      const averageRating=ratingCount>0&&rating&&Number(rating)>=1&&Number(rating)<=5?Number(rating):null;
+      if(seen.has(ml)){const r=seen.get(ml);if(recordist)r.recordist=recordist;if(ratingCount!==null){r.ratingCount=ratingCount;r.averageRating=averageRating;}duplicates++;continue;}
+      const r={ml,common,scientific:get('Scientific Name'),date:get('Date'),locality:get('Locality'),behaviors:get('Behaviors'),checklist:get('eBird Checklist ID'),recordist,ratingCount,averageRating,audio:`https://cdn.download.ams.birds.cornell.edu/api/v1/asset/${ml}/audio`,asset:`https://macaulaylibrary.org/asset/${ml}`,local:false};
+      seen.set(ml,r);ebirdRecordings.push(r);added++;
+    }
+  }
+  const saved=saveReferenceData();appendNewToSequence();updateStatuses();updateStats();
+  document.getElementById('ebirdStatus').textContent=`${ebirdRecordings.length} son(s) · +${added}, ${duplicates} doublon(s)${bad?' · '+bad+' fichier(s) invalide(s)':''}.`;
+  return {added,duplicates,bad,saved};
+}
+
+async function importLocalFiles(files){
+  const seen=new Set(localRecordings.map(r=>r.audio));
+  let added=0, duplicates=0, unknown=[];
+  for(const f of files){
+    const text=await f.text(), lines=text.replace(/\r/g,'').split('\n').filter(x=>x.trim());
+    if(lines.length<2) continue;
+    const h=csvLine(lines[0]).map(x=>x.trim().toLowerCase());
+    const col=(...names)=>{for(const n of names){const i=h.indexOf(n);if(i>=0)return i;}return -1;};
+    const ip=col('chemin','path','fichier'), ic=col('code'), ie=col('espece','espèce','species'),
+          id=col('date'), il=col('region','région','lieu','locality');
+    if(ip<0){unknown.push(`${f.name}: colonne chemin manquante`);continue;}
+    for(const line of lines.slice(1)){
+      const a=csvLine(line), raw=(a[ip]||'').trim(), path=raw.replace(/\\/g,'/');
+      if(!path) continue;
+      if(seen.has(path)){duplicates++;continue;}
+      const codes=codesFromPath(path);
+      const explicitCode=(ic>=0?(a[ic]||'').trim().toUpperCase():'');
+      if(explicitCode && atlasCodes[explicitCode] && !codes.includes(explicitCode)) codes.unshift(explicitCode);
+      const code=codes[0]||explicitCode;
+      const species=((ie>=0?a[ie]:'')||atlasCodes[code]||'').trim();
+      if(!species){unknown.push(code||path);continue;}
+      const inf=inferFromPath(path);
+      localRecordings.push({
+        ml:'',common:species,scientific:'',
+        date:(id>=0&&(a[id]||'').trim())?(a[id]||'').trim():inf.date,
+        locality:(il>=0&&(a[il]||'').trim())?(a[il]||'').trim():inf.locality,
+        behaviors:'',checklist:'',audio:path,asset:'',local:true,code,codes
+      });
+      seen.add(path); added++;
+    }
+  }
+  appendNewToSequence();
+  updateStatuses(); updateStats();
+  let msg=`${localRecordings.length} son(s) · +${added}, ${duplicates} doublon(s)`;
+  if(unknown.length) msg+=` · ${unknown.length} non reconnu(s): ${unknown.join(', ')}`;
+  document.getElementById('localStatus').textContent=msg+'.';
+}
+
+function appendNewToSequence(){
+  if(!current || !sequence.length) return;
+  const existing=new Set(sequence.map(r=>r.audio));
+  const additions=activeRecordings().filter(r=>!existing.has(r.audio));
+  if(!additions.length) return;
+  sequence.push(...additions);
+  reorderRemaining();
+}
+function annotationKey(r){return r?.audio||'';}
+function syncDevPanel(){
+  const key=annotationKey(current), data=annotations.get(key)||{};
+  document.getElementById('devPath').textContent=key ? (revealed ? windowsPath(key) : 'Chemin masqué jusqu’à la révélation') : 'Aucun son';
+  document.querySelectorAll('#devChecks input').forEach(el=>{el.checked=!!data[el.dataset.tag];el.disabled=!key;});
+  document.getElementById('devNote').value=data.note||'';
+  document.getElementById('devNote').disabled=!key;
+}
+function saveCurrentAnnotation(){
+  const key=annotationKey(current); if(!key)return;
+  const obj={note:document.getElementById('devNote').value};
+  document.querySelectorAll('#devChecks input').forEach(el=>obj[el.dataset.tag]=el.checked);
+  if(!obj.note.trim()&&!TAGS.some(t=>obj[t])) annotations.delete(key);
+  else annotations.set(key,obj);
+  document.getElementById('devStatus').textContent=`${annotations.size} fichier(s) annoté(s).`;
+}
+document.getElementById('devMode').onchange=e=>{
+  document.getElementById('devPanel').style.display=e.target.checked?'block':'none';
+  syncDevPanel();
+};
+document.querySelectorAll('#devChecks input').forEach(el=>el.addEventListener('change',saveCurrentAnnotation));
+document.getElementById('devNote').addEventListener('input',saveCurrentAnnotation);
+function csvEscape(x){return '"'+String(x??'').replace(/"/g,'""')+'"';}
+document.getElementById('exportNotes').onclick=()=>{
+  const keys=[...annotations.keys()].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true,sensitivity:'base'}));
+  const rows=[['chemin',...TAGS,'note'].join(',')];
+  for(const key of keys){const a=annotations.get(key);rows.push([csvEscape(key.replace(/\//g,'\\')),...TAGS.map(t=>a[t]?'1':'0'),csvEscape(a.note||'')].join(','));}
+  const blob=new Blob(['\ufeff'+rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob), link=document.createElement('a');
+  link.href=url;link.download='annotations_audio.csv';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  document.getElementById('devStatus').textContent=`${keys.length} annotation(s) exportée(s), triées par chemin.`;
+};
+document.getElementById('importNotes').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+    const lines=(await file.text()).replace(/^\ufeff/,'').replace(/\r/g,'').split('\n').filter(x=>x.trim());
+    const header=csvLine(lines.shift()||'').map(x=>x.trim().toLowerCase());
+    const pathCol=header.indexOf('chemin'), noteCol=header.indexOf('note');
+    if(pathCol<0)throw new Error('Colonne chemin absente.');
+    const known=new Set([...localRecordings,...ebirdRecordings].map(r=>r.audio));
+    let restored=0,ignored=0;
+    for(const line of lines){
+      const a=csvLine(line),key=(a[pathCol]||'').trim().replace(/\\/g,'/');
+      if(!known.has(key)){ignored++;continue;}
+      const obj={note:noteCol>=0?(a[noteCol]||''):''};
+      for(const tag of TAGS){const i=header.indexOf(tag);obj[tag]=i>=0&&/^(1|true|oui|x)$/i.test((a[i]||'').trim());}
+      if(obj.note.trim()||TAGS.some(t=>obj[t]))annotations.set(key,obj);
+      else annotations.delete(key);
+      restored++;
+    }
+    syncDevPanel();
+    document.getElementById('devStatus').textContent=`${restored} annotation(s) restaurée(s), ${ignored} fichier(s) introuvable(s) ignoré(s).`;
+  }catch(err){document.getElementById('devStatus').textContent='Erreur import : '+err.message;}
+  e.target.value='';
+};
+
+function saveReferenceData(){
+  // Existing V5.x behavior retained. Full persistence redesign is intentionally separate.
+  try{
+    localStorage.setItem('quizV5_ebird',JSON.stringify(ebirdRecordings));
+    localStorage.setItem('quizV5_atlas',JSON.stringify(atlasCodes));
+    document.getElementById('storageStatus').textContent='';return true;
+  }catch(e){document.getElementById('storageStatus').textContent='Sauvegarde impossible : '+e.message;return false;}
+}
+function loadSavedData(){
+  try{ebirdRecordings=JSON.parse(localStorage.getItem('quizV5_ebird')||'[]');}catch(e){ebirdRecordings=[];}
+  try{atlasCodes=JSON.parse(localStorage.getItem('quizV5_atlas')||'{}');}catch(e){atlasCodes={};}
+  updateStatuses(); updateStats();
+}
+
+document.getElementById('atlasCsv').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{await importAtlas(f);}catch(err){document.getElementById('atlasStatus').textContent=err.message;}
+  e.target.value='';
+});
+document.getElementById('ebirdCsv').addEventListener('change',async e=>{
+  await importEbirdFiles([...e.target.files]); e.target.value='';
+});
+document.getElementById('localCsv').addEventListener('change',async e=>{
+  await importLocalFiles([...e.target.files]); e.target.value='';
+});
+
+document.getElementById('clearLocalBtn').onclick=()=>{
+  localRecordings=[]; updateStatuses(); updateStats();
+};
+document.getElementById('clearEbirdBtn').onclick=()=>{
+  ebirdRecordings=[]; saveReferenceData(); updateStatuses(); updateStats();
+};
+
+
+loadSavedData();
+(async()=>{
+ const status=document.getElementById('pwaStatus');
+ if(location.protocol==='file:'||!('serviceWorker' in navigator)){status.textContent='Partage Android indisponible dans ce contexte.';return;}
+ try{
+  await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;
+  status.textContent='Partage Android prêt.';
+  const key=new URLSearchParams(location.search).get('shared');if(!key)return;
+  if(!/^[a-f0-9-]{36}$/i.test(key))throw Error('Identifiant de partage invalide');
+  const cache=await caches.open('quiz-share-v1');const url=new URL('./incoming/'+key,location.href);const response=await cache.match(url);
+  if(!response)throw Error('Fichier partagé introuvable');
+  const result=await importEbirdFiles([await response.blob()]);
+  if(result.bad||!result.saved)throw Error('Import ou sauvegarde impossible; fichier partagé conservé pour réessayer.');
+  await cache.delete(url);history.replaceState(null,'',location.pathname);status.textContent='Partage Android : '+result.added+' nouveau(x) son(s), '+result.duplicates+' doublon(s).';
+ }catch(e){status.textContent='Erreur PWA : '+e.message;}
+})();
+</script>
+</body>
+</html>
