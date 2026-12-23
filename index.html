@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quiz audio V5.6.2</title>
+<title>Quiz audio V5.6.3</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#234d39">
 <style>
@@ -39,7 +39,7 @@
 <body>
 <div class="card">
   <h1>🎧 Quiz audio</h1>
-  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.2</div>
+  <div class="muted">Quiz ou écoute automatique avec les mêmes sons. · V5.6.3</div>
 
   <div id="updateNotice" hidden><button id="updateBtn">Nouvelle version disponible — Actualiser</button></div>
   <div class="audioRow"><button id="pauseBtn" disabled aria-label="Pause ou reprise">⏸</button><input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="Position de lecture"><span id="audioTime" class="small muted">0:00 / 0:00</span></div>
@@ -86,7 +86,7 @@
     <summary><strong>Options de lecture</strong></summary>
     <div class="settings">
       <label><input id="shuffle" type="checkbox" checked> Aléatoire</label>
-      <label><input id="uniqueSpecies" type="checkbox" checked> Équilibrer les espèces <span class="muted small">— Chaque espèce avant répétition, tant que des sons restent disponibles.</span></label>
+      <label><input id="uniqueSpecies" type="checkbox" checked> Équilibrer les espèces</label>
       <label><input id="continuous" type="checkbox"> En continu</label>
       <label><input id="autoReveal" type="checkbox"> Révélation automatique</label>
       <label id="delayLabel">Révéler après <input id="revealDelay" type="text" inputmode="decimal" enterkeyhint="done" value="0" disabled aria-label="Délai de révélation en secondes" style="width:65px"> seconde(s) <span class="muted small">(0 = immédiat)</span></label>
